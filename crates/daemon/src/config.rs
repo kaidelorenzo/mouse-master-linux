@@ -93,6 +93,39 @@ pub struct DeviceSettings {
     pub host_mode: Option<bool>,
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ScrollAxis {
+    #[default]
+    Horizontal,
+    Vertical,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThumbScroll {
+    pub speed: f32,
+    pub axis: ScrollAxis,
+    // Accept older preview profiles without writing obsolete controls back out.
+    #[serde(skip_serializing, rename = "activation_counts")]
+    pub(crate) _old_threshold: serde::de::IgnoredAny,
+    #[serde(skip_serializing, rename = "acceleration")]
+    pub(crate) _old_acceleration: serde::de::IgnoredAny,
+    pub momentum: bool,
+}
+
+impl Default for ThumbScroll {
+    fn default() -> Self {
+        Self {
+            speed: 1.0,
+            axis: ScrollAxis::Horizontal,
+            _old_threshold: serde::de::IgnoredAny,
+            _old_acceleration: serde::de::IgnoredAny,
+            momentum: false,
+        }
+    }
+}
+
 /// What the thumb wheel does.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
@@ -100,11 +133,8 @@ pub enum ThumbwheelBinding {
     /// Native horizontal scrolling (not diverted).
     #[default]
     Default,
-    /// Horizontal scrolling with a custom speed. Direction follows `thumbwheel_invert`.
-    Scroll {
-        #[serde(default = "one")]
-        speed: f32,
-    },
+    /// Diverted scrolling. Direction follows `thumbwheel_invert`.
+    Scroll(ThumbScroll),
     /// Smooth zoom like a touchpad pinch: right zooms in, left zooms out.
     Zoom {
         #[serde(default = "one")]
@@ -310,7 +340,12 @@ mod tests {
         dev.settings.smartshift = Some(true);
         dev.bindings.buttons.insert("gesture".into(), Action::Gestures(GestureSet::default()));
         dev.bindings.buttons.insert("middle".into(), Action::Builtin { id: "overview".into() });
-        dev.bindings.thumbwheel = Some(ThumbwheelBinding::Scroll { speed: 1.5 });
+        dev.bindings.thumbwheel = Some(ThumbwheelBinding::Scroll(ThumbScroll {
+            speed: 1.5,
+            axis: ScrollAxis::Vertical,
+            momentum: true,
+            ..Default::default()
+        }));
         dev.profiles.push(AppProfile {
             id: "p1".into(),
             name: "Firefox".into(),
@@ -321,6 +356,33 @@ mod tests {
         let text = toml::to_string_pretty(&cfg).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert_eq!(cfg, back);
+    }
+
+    #[test]
+    fn old_thumbwheel_scroll_defaults() {
+        let binding: ThumbwheelBinding = toml::from_str(r#"type = "scroll""#).unwrap();
+        assert_eq!(binding, ThumbwheelBinding::Scroll(ThumbScroll::default()));
+    }
+
+    #[test]
+    fn obsolete_scroll_controls_are_read_only_for_compatibility() {
+        let binding: ThumbwheelBinding = toml::from_str(
+            r#"
+            type = "scroll"
+            speed = 0.4
+            acceleration = true
+            activation_counts = 3
+            momentum = true
+        "#,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(binding).unwrap(),
+            serde_json::json!({
+                "type":"scroll", "speed":0.4_f32, "axis":"horizontal", "momentum":true
+            })
+        );
+        assert!(toml::from_str::<ThumbwheelBinding>("type = 'scroll'\nspelld = 2").is_err());
     }
 
     #[test]

@@ -70,6 +70,32 @@ thumbwheel = { type = "scroll", speed = 1.5 }
 thumbwheel_tap = { type = "builtin", id = "play-pause" }   # touch sensitive wheels
 ```
 
+For fine vertical scrolling with momentum, use this binding in your device's
+`bindings` table.
+
+```toml
+thumbwheel = { type = "scroll", axis = "vertical", speed = 0.25, momentum = true }
+```
+
+Scrolling starts with the first count. Turning the wheel faster covers the
+same distance for the same rotation. Both axes follow `thumbwheel_invert`.
+The defaults are horizontal scrolling, speed 1.0 and momentum off.
+
+On an MX Master 4 with 20 native and 120 diverted counts per turn, each count
+at 0.25× produces 5 high-resolution units (120 units per logical notch).
+Desktop or application filtering can still delay visible motion.
+
+Momentum requires a touch sensor. Lift while turning at least one turn per
+second to coast. Pausing before lifting, reversing or touching again stops
+the previous motion. A rotation stop alone never starts momentum.
+
+The driver follows GTK 4.24's [150 ms velocity history](https://gitlab.gnome.org/GNOME/gtk/-/blob/4.24.2/gtk/gtkeventcontrollerscroll.c)
+and [kinetic scrolling friction](https://gitlab.gnome.org/GNOME/gtk/-/blob/4.24.2/gtk/gtkscrolledwindow.c)
+of 4 per second. It averages over at least 80 ms to avoid speed spikes from
+batched Bluetooth reports. GTK scales wheel events differently from touchpad
+motion, so travel varies by widget. Coasting sends ordinary wheel events to
+the window under the pointer. Touch the wheel to stop before changing windows.
+
 ### Application profiles
 
 Profiles override bindings (and optionally the DPI) while one of their applications is

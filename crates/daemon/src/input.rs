@@ -216,6 +216,13 @@ fn rel_event(axis: RelativeAxisCode, value: i32) -> InputEvent {
     InputEvent::new(EventType::RELATIVE.0, axis.0, value)
 }
 
+fn legacy_notches(acc: &mut i32, delta: i32) -> i32 {
+    *acc += delta;
+    let notches = *acc / WHEEL_UNIT;
+    *acc %= WHEEL_UNIT;
+    notches
+}
+
 impl VirtualInput {
     pub fn new() -> io::Result<VirtualInput> {
         let mut keys = AttributeSet::<KeyCode>::new();
@@ -336,19 +343,15 @@ impl InputSink for VirtualInput {
         let mut events = Vec::with_capacity(4);
         if vertical != 0 {
             events.push(rel_event(RelativeAxisCode::REL_WHEEL_HI_RES, vertical));
-            p.v_acc += vertical;
-            let notches = p.v_acc / WHEEL_UNIT;
+            let notches = legacy_notches(&mut p.v_acc, vertical);
             if notches != 0 {
-                p.v_acc -= notches * WHEEL_UNIT;
                 events.push(rel_event(RelativeAxisCode::REL_WHEEL, notches));
             }
         }
         if horizontal != 0 {
             events.push(rel_event(RelativeAxisCode::REL_HWHEEL_HI_RES, horizontal));
-            p.h_acc += horizontal;
-            let notches = p.h_acc / WHEEL_UNIT;
+            let notches = legacy_notches(&mut p.h_acc, horizontal);
             if notches != 0 {
-                p.h_acc -= notches * WHEEL_UNIT;
                 events.push(rel_event(RelativeAxisCode::REL_HWHEEL, notches));
             }
         }
@@ -437,4 +440,16 @@ impl InputSink for RecordingInput {
         self.events.lock().push(Recorded::PinchEnd);
     }
     fn release_all(&self) {}
+}
+
+#[test]
+fn thumbwheel_legacy_notches_follow_signed_high_resolution_totals() {
+    let mut acc = 0;
+    for _ in 0..23 {
+        assert_eq!(legacy_notches(&mut acc, 5), 0);
+    }
+    assert_eq!(legacy_notches(&mut acc, -5), 0);
+    assert_eq!(legacy_notches(&mut acc, 15), 1);
+    assert_eq!(legacy_notches(&mut acc, -245), -2);
+    assert_eq!(acc, 0);
 }

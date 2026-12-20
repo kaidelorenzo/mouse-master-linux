@@ -16,6 +16,10 @@ ColumnLayout {
     readonly property string mode: Actions.thumbwheelModeOf(binding)
     readonly property var caps: device && device.capabilities.thumbwheel ? device.capabilities.thumbwheel : ({})
     readonly property bool inverted: !!(device && device.state.thumbwheel_invert)
+    readonly property bool scrolling: mode === "scroll"
+    function editScroll(patch) {
+        bindingEdited(Object.assign({}, binding, patch))
+    }
     spacing: 14
 
     Label { text: "Use the thumb wheel for"; strong: true; size: Theme.fontSmall }
@@ -67,16 +71,34 @@ ColumnLayout {
         spacing: 0
 
         SettingRow {
-            visible: root.mode === "scroll"
+            visible: root.scrolling
+            title: "Scroll axis"
+            Segmented {
+                options: [{ value: "horizontal", label: "Horizontal" }, { value: "vertical", label: "Vertical" }]
+                value: root.binding?.axis ?? "horizontal"
+                onActivated: function (v) { root.editScroll({ axis: v }) }
+            }
+        }
+        SettingRow {
+            visible: root.scrolling
             title: "Scrolling speed"
             SliderField {
                 width: 170
-                from: 0.25
+                from: 0.1
                 to: 4
-                stepSize: 0.25
+                stepSize: 0.05
                 value: root.binding && root.binding.speed ? root.binding.speed : 1
                 format: function (v) { return v.toFixed(2) + "×" }
-                onMoved: root.bindingEdited({ type: "scroll", speed: value })
+                onMoved: root.editScroll({ speed: Number(value.toFixed(2)) })
+            }
+        }
+        SettingRow {
+            visible: root.scrolling && !!root.caps.touch
+            title: "Momentum"
+            description: "Keep scrolling after a flick until you touch the wheel again or it slows to a stop."
+            Toggle {
+                checked: !!root.binding?.momentum
+                onToggled: root.editScroll({ momentum: checked })
             }
         }
         SettingRow {

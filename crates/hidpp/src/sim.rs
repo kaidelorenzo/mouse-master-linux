@@ -380,6 +380,7 @@ impl DeviceState {
                 vec![self.hires_mode]
             }
             (id::HIRES_WHEEL, 3) => vec![self.ratchet as u8],
+            (id::THUMB_WHEEL, 0) if spec.model_pid == 0xB042 => vec![0, 20, 0, 120, 0, 0x03],
             (id::THUMB_WHEEL, 0) => vec![0x00, 0x12, 0x00, 0x78, 0x00, 0x0F, 0x03, 0xE8],
             (id::THUMB_WHEEL, 1) => vec![self.thumb_diverted as u8, self.thumb_inverted as u8],
             (id::THUMB_WHEEL, 2) => {

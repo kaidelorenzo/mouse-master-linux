@@ -262,6 +262,78 @@ async fn remapped_button_holds_keys() {
     assert_eq!(sim.snapshot(DIRECT).await.unwrap().reporting.get(&BACK), Some(&0x00));
 }
 
+#[tokio::test(start_paused = true)]
+async fn thumbwheel_momentum_runs_only_after_lift_and_stops_on_rebind() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    h.command(
+        &dev.id,
+        json!({"command":"set-thumbwheel", "binding":{
+            "type":"scroll", "speed":0.25, "momentum":true
+        }}),
+    )
+    .await;
+    sim.send(SimCommand::Thumbwheel { slot: DIRECT, rotation: -12, status: 1, flags: 2 });
+    let first = h.eventually(|| h.input.take().into_iter().next()).await;
+    assert_eq!(first, Some(Recorded::Scroll(0, 60)));
+    sim.send(SimCommand::Thumbwheel { slot: DIRECT, rotation: 0, status: 3, flags: 0 });
+    let mut coast = Vec::new();
+    h.eventually(|| {
+        coast.extend(h.input.take());
+        (coast.len() >= 2).then_some(())
+    })
+    .await
+    .unwrap();
+    assert!(coast.len() > 1 && coast.iter().all(|e| matches!(e, Recorded::Scroll(0, n) if *n > 0)));
+    h.command(&dev.id, json!({"command":"set-thumbwheel","binding":null})).await;
+    h.input.take();
+    assert!(h.input().await.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn thumbwheel_vertical_contact() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    let bind = |axis| {
+        json!({ "command": "set-thumbwheel", "binding": {
+            "type": "scroll", "axis": axis, "speed": 0.25
+        }})
+    };
+    h.command(&dev.id, bind("vertical")).await;
+    // Normalize the simulated device's negative direction.
+    let turn = |counts: i16, status, touch| {
+        sim.send(SimCommand::Thumbwheel { slot: DIRECT, rotation: -counts, status, flags: if touch { 2 } else { 0 } })
+    };
+    turn(0, 0, true);
+    turn(1, 1, true);
+    turn(0, 3, true);
+    assert_eq!(h.input().await, [Recorded::Scroll(5, 0)]);
+    tokio::time::advance(Duration::from_secs(3)).await;
+    turn(-1, 1, true);
+    assert_eq!(h.input().await, [Recorded::Scroll(-5, 0)]);
+    turn(0, 0, false);
+    turn(1, 1, true);
+    assert_eq!(h.input().await, [Recorded::Scroll(5, 0)]);
+    turn(3, 2, true);
+    assert_eq!(h.input().await, [Recorded::Scroll(15, 0)]);
+
+    h.command(&dev.id, bind("horizontal")).await;
+    turn(3, 1, true);
+    assert_eq!(h.input().await, [Recorded::Scroll(0, 15)]);
+    sim.send(SimCommand::PowerCycle { slot: DIRECT });
+    for _ in 0..100 {
+        if sim.snapshot(DIRECT).await.unwrap().thumb_diverted {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(sim.snapshot(DIRECT).await.unwrap().thumb_diverted);
+    turn(-3, 1, true);
+    assert_eq!(h.input().await, [Recorded::Scroll(0, -15)]);
+}
+
 #[tokio::test]
 async fn thumbwheel_actions_and_scroll_speed() {
     let h = Harness::new();

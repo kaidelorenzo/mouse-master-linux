@@ -149,6 +149,8 @@ function describe(action, catalog, control, appLookup) {
     case "macro":
         return { label: "Macro", icon: "list-checks", detail: (action.steps || []).length + " steps" }
     case "thumbwheel-mode":
+        if (action.mode === "scroll" && action.axis === "vertical")
+            return { label: "Vertical scroll", icon: "gauge", detail: "" }
         for (var i = 0; i < thumbwheelModes.length; ++i)
             if (thumbwheelModes[i].id === action.mode)
                 return { label: thumbwheelModes[i].id === "scroll" ? "Horizontal scroll" : thumbwheelModes[i].label, icon: thumbwheelModes[i].icon, detail: "" }
@@ -198,7 +200,7 @@ function gestureFromPreset(preset, current) {
 
 var thumbwheelModes = [
     { id: "default", label: "Horizontal scroll", icon: "move-horizontal", detail: "Native, smooth scrolling" },
-    { id: "scroll", label: "Scroll, custom speed", icon: "gauge", detail: "Adjustable speed" },
+    { id: "scroll", label: "Custom scrolling", icon: "gauge", detail: "Adjust axis and speed" },
     // Smooth zoom; `left`/`right` are the stepped variant (Ctrl + scroll).
     { id: "zoom", label: "Zoom", icon: "zoom-in", left: "zoom-out", right: "zoom-in", step: 15 },
     { id: "volume", label: "Volume", icon: "volume-2", left: "volume-down", right: "volume-up", step: 12 },
@@ -237,7 +239,7 @@ function thumbwheelBindingFor(modeId, current) {
         if (m.id === "default")
             return null
         if (m.id === "scroll")
-            return { type: "scroll", speed: (current && current.type === "scroll" && current.speed) || 1.0 }
+            return current && current.type === "scroll" ? current : { type: "scroll", speed: 1.0 }
         if (m.id === "zoom")
             return { type: "zoom", speed: 1.0 }
         if (m.id === "custom")

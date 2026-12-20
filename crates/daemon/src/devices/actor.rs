@@ -183,6 +183,7 @@ impl Actor {
         battery_timer.tick().await;
         loop {
             let lit_until = self.thumb_lit_until;
+            let coast = self.thumb.as_ref().and_then(ThumbwheelTracker::coast_deadline);
             tokio::select! {
                 msg = rx.recv() => match msg {
                     None | Some(DeviceMsg::Shutdown) => break,
@@ -220,6 +221,13 @@ impl Actor {
                     if changed.is_ok() {
                         let present = *present_rx.borrow_and_update();
                         self.on_presence(present).await;
+                    }
+                }
+                _ = tokio::time::sleep_until(coast.unwrap_or_else(tokio::time::Instant::now)), if coast.is_some() => {
+                    if let Some((v, h)) = self.thumb.as_mut().and_then(ThumbwheelTracker::coast_tick) {
+                        if let Some(input) = self.shared.executor.input() {
+                            input.scroll(v, h);
+                        }
                     }
                 }
                 _ = battery_timer.tick() => self.refresh_battery().await,
@@ -565,6 +573,7 @@ impl Actor {
     }
 
     fn release_everything(&mut self) {
+        self.thumb = None;
         let held: Vec<(u16, Action)> = self.held.drain().collect();
         for (_, action) in held {
             let _ = self.shared.executor.release(&action);
@@ -821,7 +830,7 @@ impl Actor {
         let watched = self.shared.monitoring() && self.shared.input_available();
         match binding {
             // Diverted only for taps or the app: keep scrolling at native speed in software.
-            ThumbwheelBinding::Default if tap || watched => ThumbwheelBinding::Scroll { speed: 1.0 },
+            ThumbwheelBinding::Default if tap || watched => ThumbwheelBinding::Scroll(Default::default()),
             other => other,
         }
     }
@@ -1110,9 +1119,9 @@ impl Actor {
         let binding = tracker.binding().clone();
         for out in outputs {
             match out {
-                ThumbOutput::Scroll(h) => {
+                ThumbOutput::Scroll(vertical, horizontal) => {
                     if let Some(input) = self.shared.executor.input() {
-                        input.scroll(0, h);
+                        input.scroll(vertical, horizontal);
                     }
                 }
                 ThumbOutput::Zoom(factor) => self.shared.executor.pinch(factor as f64).await,

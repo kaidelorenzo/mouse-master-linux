@@ -49,7 +49,7 @@ Item {
     }
     function twAction(b) {
         // Shown on the stage as the wheel's mode.
-        return { type: "thumbwheel-mode", mode: Actions.thumbwheelModeOf(b) }
+        return { type: "thumbwheel-mode", mode: Actions.thumbwheelModeOf(b), axis: b && b.axis }
     }
 
     Connections {
