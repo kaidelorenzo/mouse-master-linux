@@ -102,6 +102,8 @@ pub struct DeviceSettings {
     /// Ratchet force in percent (devices with tunable torque).
     pub smartshift_torque: Option<u8>,
     pub hires_scroll: Option<HiresScroll>,
+    /// Optional vertical scroll distance per high-resolution main wheel count.
+    pub hires_scroll_units: Option<std::num::NonZeroU8>,
     pub invert_scroll: Option<bool>,
     pub thumbwheel_invert: Option<bool>,
     pub haptics: Option<bool>,
@@ -180,10 +182,21 @@ fn default_step_degrees() -> f32 {
 #[serde(default, deny_unknown_fields)]
 pub struct Bindings {
     /// Button bindings keyed by control key (`gesture`, `middle`, `back`, `cid-01a0`, ...).
+    #[serde(deserialize_with = "deserialize_buttons")]
     pub buttons: BTreeMap<String, Action>,
     pub thumbwheel: Option<ThumbwheelBinding>,
     /// Action for a single tap on the thumb wheel (touch sensitive wheels only).
     pub thumbwheel_tap: Option<Action>,
+}
+
+fn deserialize_buttons<'de, D: serde::Deserializer<'de>>(de: D) -> Result<BTreeMap<String, Action>, D::Error> {
+    let mut buttons = BTreeMap::<String, Action>::deserialize(de)?;
+    for action in buttons.values_mut() {
+        if matches!(action, Action::WheelModifier { mode: crate::actions::WheelModifier::Retired }) {
+            *action = Action::Default;
+        }
+    }
+    Ok(buttons)
 }
 
 impl Bindings {
@@ -349,6 +362,22 @@ impl ConfigStore {
 mod tests {
     use super::*;
     use crate::actions::{Action, GestureSet};
+
+    #[test]
+    fn retired_hold_actions_restore_native_buttons_and_preserve_precision() {
+        let bindings: Bindings = toml::from_str(
+            r#"
+            [buttons]
+            back = { type = "wheel-modifier", mode = "horizontal" }
+            forward = { type = "wheel-modifier", mode = "zoom" }
+            haptic-panel = { type = "wheel-modifier", mode = "precision" }
+        "#,
+        )
+        .unwrap();
+        assert_eq!(bindings.buttons["back"], Action::Default);
+        assert_eq!(bindings.buttons["forward"], Action::Default);
+        assert!(bindings.buttons["haptic-panel"].needs_divert());
+    }
 
     #[test]
     fn roundtrip_toml() {

@@ -59,8 +59,11 @@ Each **device actor** (`devices::actor`) is a task that owns everything about on
    differences are written to the device. A change is deferred while a diverted control is
    held, so its release is never lost.
 
-Only controls with a non-default binding are diverted; everything else keeps its native
-behaviour, even while the service runs. On exit the actor un-diverts everything it touched.
+The actor diverts the main wheel while precision is held, wheel zoom
+is on or a custom high-resolution speed applies. Precision scales scrolling or
+zoom without changing the per-device `wheel_zoom` flag or ending a pinch. The flag lives in the
+runtime snapshot and starts off on connection. Otherwise the wheel reports natively.
+On exit the actor un-diverts everything it touched.
 If the service crashes, systemd restarts it and the new instance reads the device's state and
 corrects it.
 
@@ -82,7 +85,10 @@ corrects it.
   manager, or launched through Hyprland so window rules apply);
 - device operations (DPI, SmartShift, host switching) are handed back to the actor.
 
-`gestures` and `thumbwheel` are pure state machines with their own unit tests.
+`gestures`, `wheel` and `thumbwheel` handle input independently of device I/O.
+`wheel` maps signed counts to vertical scroll or a pinch factor
+and tracks fractional precision steps for the duration of a hold. The actor
+schedules thumbwheel momentum ticks only while a coast is active.
 
 ### Focus tracking
 

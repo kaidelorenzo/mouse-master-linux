@@ -124,6 +124,8 @@ function describe(action, catalog, control, appLookup) {
         return { label: comboLabel(action.keys), icon: "keyboard", detail: "Keyboard shortcut" }
     case "mouse":
         return { label: mouseLabel(action.button), icon: "mouse-pointer-click", detail: "Mouse button" }
+    case "wheel-modifier":
+        return { label: "Precision scrolling", icon: "scroll-text", detail: "While held" }
     case "command":
         return { label: action.command, icon: "terminal", detail: "Command" }
     case "open": {

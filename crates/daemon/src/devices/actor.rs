@@ -18,12 +18,13 @@ use super::snapshot::*;
 use super::{Command, DaemonEvent, DeviceMsg, Mailbox, Reply, Shared};
 use crate::actions::catalog::DeviceOp;
 use crate::actions::exec::DeviceRequest;
-use crate::actions::{Action, GestureMode, MouseButton};
+use crate::actions::{Action, GestureMode, MouseButton, WheelModifier};
 use crate::config::{
     AppProfile, Bindings, DeviceConfig, DeviceSettings, HiresScroll, ThumbwheelBinding, WheelModeSetting,
 };
 use crate::gestures::{GestureEvent, GestureTracker};
 use crate::thumbwheel::{ThumbOutput, ThumbwheelTracker};
+use crate::wheel::{Wheel, WheelOutput};
 use crate::window::ActiveApp;
 
 /// SmartShift thresholds offered to users (above this the wheel is effectively always ratcheted).
@@ -63,6 +64,9 @@ struct Actor {
 
     controls: Vec<reprog_controls::ControlInfo>,
     applied: HashMap<u16, Diversion>,
+    /// A missing reply leaves the reporting mode unknown until the next write.
+    wheel_diverted: Option<bool>,
+    wheel: Wheel,
     thumb_info: Option<thumbwheel::ThumbwheelInfo>,
     /// Thumb wheel reporting as last written: (diverted, inverted).
     thumb_applied: Option<(bool, bool)>,
@@ -100,6 +104,8 @@ impl Actor {
             connection,
             controls: Vec::new(),
             applied: HashMap::new(),
+            wheel_diverted: None,
+            wheel: Wheel::default(),
             thumb_info: None,
             thumb_applied: None,
             bindings: Bindings::default(),
@@ -350,6 +356,7 @@ impl Actor {
                     ratchet_switch: c.has_ratchet_switch,
                     multiplier: c.multiplier,
                 });
+                self.wheel_diverted = Some(m.diverted);
                 state.hires_scroll = Some(m.hires);
                 state.invert_scroll = Some(m.inverted);
                 if c.has_ratchet_switch {
@@ -453,6 +460,7 @@ impl Actor {
             features,
             config: config.clone(),
             active_profile: None,
+            wheel_zoom: false,
             error: None,
         });
         let is_new = self.shared.registry.publish(self.snap.clone().unwrap(), Some(self.mailbox.clone()));
@@ -575,6 +583,12 @@ impl Actor {
     }
 
     fn release_everything(&mut self) {
+        if let Some(snap) = &mut self.snap {
+            snap.wheel_zoom = false;
+        }
+        if self.wheel.set_mode(false, false) {
+            self.shared.executor.end_pinch();
+        }
         self.thumb = None;
         let held: Vec<(u16, Action)> = self.held.drain().collect();
         for (_, action) in held {
@@ -653,9 +667,10 @@ impl Actor {
             }
         }
         let follows_mode = s.hires_scroll == Some(HiresScroll::FreeSpin);
-        if (wants("hires_scroll") || wants("invert_scroll") || (follows_mode && wants("wheel_mode")))
+        let units_changed = wants("hires_scroll_units") && (only.is_some() || s.hires_scroll_units.is_some());
+        if (units_changed || wants("hires_scroll") || wants("invert_scroll") || (follows_mode && wants("wheel_mode")))
             && caps.wheel.is_some()
-            && (s.hires_scroll.is_some() || s.invert_scroll.is_some())
+            && (units_changed || s.hires_scroll.is_some() || s.invert_scroll.is_some())
         {
             let current = self.snap.as_ref().map(|s| s.state.clone()).unwrap_or_default();
             let hires = match s.hires_scroll {
@@ -667,16 +682,12 @@ impl Actor {
                 None => current.hires_scroll.unwrap_or(true),
             };
             let mode = hires_wheel::WheelMode {
-                diverted: false,
+                diverted: self.wants_wheel_diversion(hires, s),
                 hires,
                 inverted: s.invert_scroll.or(current.invert_scroll).unwrap_or(false),
             };
-            match hires_wheel::set_mode(&dev, mode).await {
-                Ok(m) => self.state_mut(|st| {
-                    st.hires_scroll = Some(m.hires);
-                    st.invert_scroll = Some(m.inverted);
-                }),
-                Err(e) => errors.push(format!("Scroll wheel: {e}")),
+            if let Err(e) = self.write_wheel_mode(&dev, mode).await {
+                errors.push(format!("Scroll wheel: {e}"));
             }
         }
         if (wants("haptics") || wants("haptics_level"))
@@ -762,6 +773,15 @@ impl Actor {
         if profile_id != self.active_profile {
             debug!("{}: profile {:?} for {:?}", self.label(), profile_id, self.app.app_id);
         }
+        // Do not leave zoom latched if the user loses the button that turns it off.
+        if self.bindings.buttons.iter().any(|(key, action)| {
+            matches!(action, Action::Builtin { id } if id == "wheel-zoom-toggle")
+                && bindings.buttons.get(key) != Some(action)
+        }) {
+            if let Some(snap) = &mut self.snap {
+                snap.wheel_zoom = false;
+            }
+        }
         self.active_profile = profile_id;
         self.bindings = bindings;
         if !self.pressed.is_empty() {
@@ -788,7 +808,11 @@ impl Actor {
     fn uses_pinch(&self) -> bool {
         let zoom_gesture = |a: &Action| matches!(a, Action::Gestures(set) if set.mode == GestureMode::Zoom);
         matches!(self.bindings.thumbwheel, Some(ThumbwheelBinding::Zoom { .. }))
-            || self.bindings.buttons.values().any(zoom_gesture)
+            || self
+                .bindings
+                .buttons
+                .values()
+                .any(|a| zoom_gesture(a) || matches!(a, Action::Builtin { id } if id == "wheel-zoom-toggle"))
     }
 
     async fn apply_bindings(&mut self) {
@@ -827,6 +851,7 @@ impl Actor {
                 Err(e) => warn!("{}: cannot divert {}: {e}", self.label(), controls::control_name(c.cid)),
             }
         }
+        self.sync_wheel_diversion().await;
         self.apply_thumbwheel().await;
         if self.shared.monitoring() {
             // Diverted controls report presses themselves; keep analytics for the rest.
@@ -966,7 +991,8 @@ impl Actor {
                     .await;
                     self.publish();
                 }
-                Some(hires_wheel::Event::Movement { .. }) | None => {}
+                Some(hires_wheel::Event::Movement { hires, delta, .. }) => self.on_wheel_motion(hires, delta).await,
+                None => {}
             },
             fid::UNIFIED_BATTERY | fid::BATTERY_STATUS | fid::BATTERY_VOLTAGE if function == 0 => {
                 if let Some(b) = battery::decode_event(feature, &params) {
@@ -996,6 +1022,69 @@ impl Actor {
         }
     }
 
+    fn wants_wheel_diversion(&self, hires: bool, settings: &DeviceSettings) -> bool {
+        self.wheel.needs_diversion(hires, settings.hires_scroll_units) && self.shared.input_available()
+    }
+
+    async fn write_wheel_mode(&mut self, dev: &Device, mode: hires_wheel::WheelMode) -> hidpp::Result<()> {
+        // Even if the press times out, always attempt to restore on release.
+        self.wheel_diverted = None;
+        let applied = hires_wheel::set_mode(dev, mode).await?;
+        self.wheel_diverted = Some(applied.diverted);
+        self.state_mut(|st| {
+            st.hires_scroll = Some(applied.hires);
+            st.invert_scroll = Some(applied.inverted);
+        });
+        Ok(())
+    }
+
+    async fn sync_wheel_diversion(&mut self) {
+        let Some(snap) = &self.snap else { return };
+        // A profile change during a hold must not change the original press action.
+        let precision =
+            self.held.values().any(|a| matches!(a, Action::WheelModifier { mode: WheelModifier::Precision }));
+        if self.wheel.set_mode(precision, snap.wheel_zoom) {
+            self.shared.executor.end_pinch();
+        }
+        let diverted = self.wants_wheel_diversion(snap.state.hires_scroll == Some(true), &snap.config.settings);
+        self.set_wheel_diversion(diverted).await;
+    }
+
+    async fn set_wheel_diversion(&mut self, diverted: bool) {
+        if Some(diverted) == self.wheel_diverted {
+            return;
+        }
+        let (Some(dev), Some(snap)) = (self.dev.clone(), self.snap.as_ref()) else { return };
+        let (Some(hires), Some(inverted)) = (snap.state.hires_scroll, snap.state.invert_scroll) else { return };
+        let mode = hires_wheel::WheelMode { diverted, hires, inverted };
+        if let Err(e) = self.write_wheel_mode(&dev, mode).await {
+            warn!("{}: cannot change main wheel reporting: {e}", self.label());
+        } else if self.wheel_diverted != Some(diverted) {
+            warn!("{}: device rejected main wheel diversion={diverted}", self.label());
+        }
+    }
+
+    async fn on_wheel_motion(&mut self, hires: bool, delta: i16) {
+        if self.wheel_diverted == Some(false) {
+            return;
+        }
+        let Some(snap) = &self.snap else { return };
+        let Some(caps) = &snap.capabilities.wheel else { return };
+        let output = self.wheel.motion(delta, hires, caps.multiplier, snap.config.settings.hires_scroll_units);
+        tracing::trace!(delta, hires, ?output, "main wheel");
+        match output {
+            Some(WheelOutput::Scroll(v)) => {
+                if let Some(input) = self.shared.executor.input() {
+                    // HID++ 0x2121 applies inversion only to native HID reports.
+                    let v = if snap.state.invert_scroll == Some(true) { -v } else { v };
+                    input.scroll(v, 0);
+                }
+            }
+            Some(WheelOutput::Zoom(factor)) => self.shared.executor.pinch(factor).await,
+            None => {}
+        }
+    }
+
     /// Native mode button reports and explicitly bound toggles share the same policy.
     async fn on_wheel_mode(&mut self, mode: smartshift::WheelMode) {
         self.state_mut(|st| {
@@ -1020,6 +1109,7 @@ impl Actor {
         for cid in pressed {
             self.on_press(cid).await;
         }
+        self.sync_wheel_diversion().await;
         if self.pressed.is_empty() && self.bindings_dirty {
             self.apply_bindings().await;
         }
@@ -1282,6 +1372,29 @@ impl Actor {
                 };
                 self.set_user_dpi(next).await;
             }
+            DeviceOp::WheelZoomToggle => {
+                let Some(snap) = &self.snap else { return };
+                if snap.capabilities.wheel.is_none() || !self.shared.input_available() {
+                    return;
+                }
+                let enable = !snap.wheel_zoom;
+                if enable {
+                    if let Some(input) = self.shared.executor.input() {
+                        input.prepare_pinch();
+                    }
+                    self.set_wheel_diversion(true).await;
+                    if self.wheel_diverted != Some(true) {
+                        // A lost reply may still have changed the hardware.
+                        self.sync_wheel_diversion().await;
+                        return;
+                    }
+                }
+                if let Some(snap) = &mut self.snap {
+                    snap.wheel_zoom = enable;
+                }
+                self.sync_wheel_diversion().await;
+                self.publish();
+            }
             DeviceOp::WheelModeToggle => {
                 if smartshift::smartshift_feature(&dev).is_none() {
                     return;
@@ -1434,6 +1547,14 @@ impl Actor {
                 if errors.is_empty() { Ok(serde_json::Value::Null) } else { Err(errors.join("; ")) }
             }
             Command::SetBinding { profile, control, action } => {
+                if matches!(action, Some(Action::WheelModifier { mode: WheelModifier::Retired })) {
+                    return Err("Only precision is supported as a held wheel modifier".into());
+                }
+                if matches!(action, Some(Action::WheelModifier { .. }))
+                    && !self.snap.as_ref().is_some_and(|s| s.capabilities.wheel.is_some())
+                {
+                    return Err("This device does not support main wheel modifiers".into());
+                }
                 if let Some(Action::Gestures(_)) = &action {
                     let ok =
                         self.controls.iter().any(|c| controls::control_key(c.cid) == control && c.supports_raw_xy());
@@ -1575,6 +1696,7 @@ impl Actor {
 
     /// Restores native behaviour before the service exits.
     async fn restore(&mut self) {
+        self.set_wheel_diversion(false).await;
         let Some(dev) = self.dev.clone() else { return };
         for cid in std::mem::take(&mut self.analytics) {
             let _ = reprog_controls::set_analytics(&dev, cid, false).await;

@@ -9,6 +9,8 @@ ScrollPage {
     readonly property var caps: device ? device.capabilities : ({})
     readonly property var st: device ? device.state : ({})
     readonly property var settings: device ? device.config.settings : ({})
+    readonly property bool smoothEnabled: !!caps.wheel && !!(settings.hires_scroll ?? st.hires_scroll)
+    readonly property int nativeUnits: Math.max(1, Math.round(120 / (caps.wheel?.multiplier || 1)))
     readonly property var dpiPresets: {
         var p = settings.dpi_presets || []
         if (p.length >= 2)
@@ -193,6 +195,30 @@ ScrollPage {
                         : [{ value: false, label: "Off" }, { value: true, label: "On" }]
                     value: page.settings.hires_scroll ?? !!page.st.hires_scroll
                     onActivated: function (v) { page.set({ hires_scroll: v }) }
+                }
+            }
+            SettingRow {
+                visible: page.smoothEnabled
+                iconName: "gauge"
+                title: "Custom scrolling speed"
+                description: "Adjust high-resolution vertical scrolling through Mouse Master."
+                Toggle {
+                    checked: page.settings.hires_scroll_units != null
+                    onToggled: page.set({ hires_scroll_units: checked ? page.nativeUnits : null })
+                }
+            }
+            SettingRow {
+                visible: page.smoothEnabled && page.settings.hires_scroll_units != null
+                title: "Scroll distance"
+                description: "100% matches the native scroll distance."
+                SliderField {
+                    width: 200
+                    from: 1
+                    to: Math.min(255, Math.max(page.nativeUnits * 3, page.settings.hires_scroll_units ?? 0))
+                    format: function(v) { return Math.round(v * 1000 / page.nativeUnits) / 10 + "%" }
+                    stepSize: 1
+                    value: page.settings.hires_scroll_units ?? page.nativeUnits
+                    onPressedChanged: if (!pressed) page.set({ hires_scroll_units: Math.round(value) })
                 }
             }
             SettingRow {

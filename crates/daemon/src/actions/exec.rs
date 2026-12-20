@@ -120,7 +120,7 @@ impl Executor {
                 None
             }
             Action::ShiftDpi { dpi } => Some(DeviceRequest::ShiftDpi(Some(*dpi))),
-            Action::Default | Action::None | Action::Gestures(_) => None,
+            Action::Default | Action::None | Action::Gestures(_) | Action::WheelModifier { .. } => None,
             other => self.run(other),
         }
     }
@@ -146,7 +146,7 @@ impl Executor {
     /// Runs an action once (gesture directions, wheel steps, tests).
     pub fn run(&self, action: &Action) -> Option<DeviceRequest> {
         match action {
-            Action::Default | Action::None | Action::Gestures(_) => None,
+            Action::Default | Action::None | Action::Gestures(_) | Action::WheelModifier { .. } => None,
             Action::Builtin { id } => self.run_builtin(id),
             Action::Keys { keys } => {
                 match parse_combo(keys) {

@@ -507,6 +507,264 @@ async fn extra_mouse_buttons_are_held_and_released() {
 }
 
 #[tokio::test]
+async fn wheel_modifier_tracks_the_held_button_and_restores_native_scroll() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    let bind = |action: serde_json::Value| {
+        json!({"command":"set-binding","control":"haptic-panel",
+        "action":action})
+    };
+    h.command(&dev.id, bind(json!({"type":"wheel-modifier","mode":"precision"}))).await;
+    h.command(
+        &dev.id,
+        json!({"command":"set-settings","settings":{
+            "hires_scroll":"free-spin","smartshift":false,"invert_scroll":true
+        }}),
+    )
+    .await;
+    let wheel = |delta| sim.send(SimCommand::Wheel { slot: DIRECT, delta });
+    sim.press(DIRECT, &[0x01A0]);
+    h.settle().await;
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 5);
+    wheel(-1);
+    assert_eq!(h.input().await, [Recorded::Scroll(30, 0)]);
+    sim.send(SimCommand::Ratchet { slot: DIRECT, engaged: false });
+    h.settle().await;
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 7);
+    h.command(&dev.id, bind(json!(null))).await;
+    wheel(1);
+    assert_eq!(h.input().await, [Recorded::Scroll(-2, 0)]);
+    sim.release_all(DIRECT);
+    h.settle().await;
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 6);
+    wheel(15);
+    assert!(h.input().await.is_empty());
+    h.command(
+        &dev.id,
+        json!({"command":"set-binding","control":"gesture",
+        "action":{"type":"builtin","id":"wheel-zoom-toggle"}}),
+    )
+    .await;
+    sim.press(DIRECT, &[GESTURE]);
+    h.settle().await;
+    wheel(15);
+    assert_eq!(h.input().await, [Recorded::Pinch(1.1)]);
+    h.present.send_replace(false);
+    assert_eq!(h.input().await, [Recorded::PinchEnd]);
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 6);
+}
+
+#[tokio::test]
+async fn inverted_main_wheel_keeps_its_direction_in_precision_and_custom_resolution() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    h.command(
+        &dev.id,
+        json!({"command":"set-binding","control":"haptic-panel",
+        "action":{"type":"wheel-modifier","mode":"precision"}}),
+    )
+    .await;
+    h.command(
+        &dev.id,
+        json!({"command":"set-settings","settings":{
+            "invert_scroll":true,"hires_scroll":"free-spin","hires_scroll_units":8
+        }}),
+    )
+    .await;
+    let wheel = |delta| sim.send(SimCommand::Wheel { slot: DIRECT, delta });
+    sim.press(DIRECT, &[0x01A0]);
+    h.settle().await;
+    wheel(1);
+    assert_eq!(h.input().await, [Recorded::Scroll(-30, 0)]);
+    sim.release_all(DIRECT);
+    sim.send(SimCommand::Ratchet { slot: DIRECT, engaged: false });
+    h.settle().await;
+    wheel(-1);
+    assert_eq!(h.input().await, [Recorded::Scroll(8, 0)]);
+}
+
+#[tokio::test]
+async fn rejected_wheel_diversion_leaves_zoom_off_and_the_next_press_retries() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    h.command(
+        &dev.id,
+        json!({"command":"set-binding","control":"gesture",
+        "action":{"type":"builtin","id":"wheel-zoom-toggle"}}),
+    )
+    .await;
+    let zoom = || h.shared.registry.snapshot(&dev.id).unwrap().wheel_zoom;
+    sim.send(SimCommand::RejectNextWheelMode { slot: DIRECT });
+    sim.press(DIRECT, &[GESTURE]);
+    sim.release_all(DIRECT);
+    h.settle().await;
+    assert!(!zoom());
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode & 1, 0);
+    sim.press(DIRECT, &[GESTURE]);
+    h.settle().await;
+    assert!(zoom());
+    sim.send(SimCommand::Wheel { slot: DIRECT, delta: 15 });
+    assert_eq!(h.input().await, [Recorded::Pinch(1.1)]);
+}
+
+#[tokio::test]
+async fn gesture_toggles_zoom_on_press_and_panel_slows_it_without_ending_the_pinch() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    let bind = |control, action| json!({"command":"set-binding","control":control,"action":action});
+    h.command(&dev.id, bind("gesture", json!({"type":"builtin","id":"wheel-zoom-toggle"}))).await;
+    h.command(&dev.id, bind("haptic-panel", json!({"type":"wheel-modifier","mode":"precision"}))).await;
+    h.command(&dev.id, json!({"command":"set-settings","settings":{"hires_scroll":true,"hires_scroll_units":8}})).await;
+    let wheel = |delta| sim.send(SimCommand::Wheel { slot: DIRECT, delta });
+    let zoom = || h.shared.registry.snapshot(&dev.id).unwrap().wheel_zoom;
+
+    sim.press(DIRECT, &[GESTURE]);
+    wheel(15);
+    assert_eq!(h.input().await, [Recorded::Pinch(1.1)]);
+    assert!(zoom());
+    sim.release_all(DIRECT);
+    wheel(15);
+    sim.press(DIRECT, &[0x01A0]);
+    wheel(-1);
+    sim.release_all(DIRECT);
+    wheel(15);
+    assert_eq!(
+        h.input().await,
+        [Recorded::Pinch(1.1), Recorded::Pinch(1.1_f64.powf(-1.0 / 60.0)), Recorded::Pinch(1.1)]
+    );
+    sim.press(DIRECT, &[GESTURE]);
+    sim.release_all(DIRECT);
+    wheel(1);
+    assert_eq!(h.input().await, [Recorded::PinchEnd, Recorded::Scroll(8, 0)]);
+    assert!(!zoom());
+
+    // Rebinding the toggle must not leave the wheel stuck in zoom.
+    sim.press(DIRECT, &[GESTURE]);
+    sim.release_all(DIRECT);
+    wheel(15);
+    assert_eq!(h.input().await, [Recorded::Pinch(1.1)]);
+    h.command(&dev.id, bind("gesture", json!(null))).await;
+    wheel(1);
+    assert_eq!(h.input().await, [Recorded::PinchEnd, Recorded::Scroll(8, 0)]);
+    assert!(!zoom());
+    assert!(sim.snapshot(DIRECT).await.unwrap().haptics_played.is_empty());
+}
+
+#[tokio::test]
+async fn precision_scroll_quarters_only_the_held_main_wheel() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    h.command(
+        &dev.id,
+        json!({"command":"set-binding","control":"haptic-panel",
+        "action":{"type":"wheel-modifier","mode":"precision"}}),
+    )
+    .await;
+    let set = |units| {
+        json!({"command":"set-settings","settings":{
+            "hires_scroll":"free-spin","hires_scroll_units":units
+        }})
+    };
+    let wheel = |delta| sim.send(SimCommand::Wheel { slot: DIRECT, delta });
+    h.command(&dev.id, set(8)).await;
+    sim.press(DIRECT, &[0x01A0]);
+    h.settle().await;
+    wheel(-1);
+    assert_eq!(h.input().await, [Recorded::Scroll(-30, 0)]);
+    sim.send(SimCommand::Ratchet { slot: DIRECT, engaged: false });
+    h.settle().await;
+    wheel(1);
+    wheel(-15);
+    sim.release_all(DIRECT);
+    wheel(1);
+    assert_eq!(h.input().await, [Recorded::Scroll(2, 0), Recorded::Scroll(-30, 0), Recorded::Scroll(8, 0)]);
+
+    // Keep fractional units across reports, but never across separate holds.
+    h.command(&dev.id, set(5)).await;
+    sim.press(DIRECT, &[0x01A0]);
+    wheel(3);
+    sim.release_all(DIRECT);
+    sim.press(DIRECT, &[0x01A0]);
+    wheel(1);
+    wheel(3);
+    sim.release_all(DIRECT);
+    assert_eq!(h.input().await, [Recorded::Scroll(3, 0), Recorded::Scroll(1, 0), Recorded::Scroll(4, 0)]);
+    sim.send(SimCommand::Ratchet { slot: DIRECT, engaged: true });
+    h.settle().await;
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 0);
+}
+
+#[tokio::test]
+async fn fast_wheel_reversals_preserve_each_signed_report() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    h.command(
+        &dev.id,
+        json!({"command":"set-settings","settings":{
+            "wheel_mode":"free-spin","smartshift":false,"hires_scroll":"free-spin","hires_scroll_units":5
+        }}),
+    )
+    .await;
+
+    // MX Master 4 over Bluetooth. A reversal can arrive as one large report.
+    let reversals = [8, 10, 9, 6, 3, -47, 11, 33, 6, 4, 2, 2, -48, -6, -7, -4, -3, -2, -2, -3, 67, 4, 3, 3];
+    let mut expected = Vec::new();
+    for delta in reversals {
+        sim.send(SimCommand::Wheel { slot: DIRECT, delta });
+        expected.push(Recorded::Scroll(i32::from(delta) * 5, 0));
+    }
+    assert_eq!(h.input().await, expected);
+}
+
+#[tokio::test]
+async fn fine_vertical_scroll_keeps_ratchet_native_and_releases_on_pause() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    let set = |settings| json!({"command":"set-settings","settings":settings});
+    let wheel = |delta| sim.send(SimCommand::Wheel { slot: DIRECT, delta });
+    let ratchet = |engaged| sim.send(SimCommand::Ratchet { slot: DIRECT, engaged });
+    h.command(&dev.id, set(json!({"hires_scroll":"free-spin","hires_scroll_units":5}))).await;
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 0);
+    ratchet(false);
+    h.settle().await;
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 3);
+    wheel(1);
+    wheel(-15);
+    assert_eq!(h.input().await, [Recorded::Scroll(5, 0), Recorded::Scroll(-75, 0)]);
+    h.command(
+        &dev.id,
+        json!({"command":"set-binding","control":"haptic-panel",
+        "action":{"type":"wheel-modifier","mode":"precision"}}),
+    )
+    .await;
+    sim.press(DIRECT, &[0x01A0]);
+    wheel(1);
+    sim.release_all(DIRECT);
+    wheel(1);
+    assert_eq!(h.input().await, [Recorded::Scroll(1, 0), Recorded::Scroll(5, 0)]);
+    ratchet(true);
+    h.settle().await;
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 0);
+    ratchet(false);
+    h.settle().await;
+    h.command(&dev.id, set(json!({"hires_scroll_units":null}))).await;
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 2);
+    h.command(&dev.id, set(json!({"hires_scroll_units":6}))).await;
+    wheel(2);
+    assert_eq!(h.input().await, [Recorded::Scroll(12, 0)]);
+    h.present.send_replace(false);
+    h.settle().await;
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 2);
+}
+
+#[tokio::test]
 async fn mode_button_reasserts_smartshift_off_when_returning_to_ratchet() {
     let h = Harness::new();
     let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));

@@ -205,6 +205,16 @@ Item {
                     }
                 }
 
+                ActionRow {
+                    visible: root.holdActions && !!root.device && !!root.device.capabilities.wheel
+                             && root.matches(label + " main wheel modifier")
+                    iconName: "scroll-text"
+                    label: "Precision scrolling"
+                    detail: "Hold to scroll or zoom at quarter speed"
+                    current: root.isType("wheel-modifier") && root.action.mode === "precision"
+                    onClicked: root.picked({ type: "wheel-modifier", mode: "precision" })
+                }
+
                 // Command
                 ActionRow {
                     id: row_command

@@ -143,5 +143,7 @@ pub struct DeviceSnapshot {
     pub config: DeviceConfig,
     /// Id of the application profile currently in effect.
     pub active_profile: Option<String>,
+    /// Per-device zoom toggle, independent of the precision modifier.
+    pub wheel_zoom: bool,
     pub error: Option<String>,
 }

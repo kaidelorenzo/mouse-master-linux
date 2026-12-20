@@ -42,7 +42,8 @@ name = "MX Master 3S"       # informational
 | `smartshift_threshold` | 1–50 | Speed at which SmartShift switches; lower switches more easily. |
 | `smartshift_torque` | 1–100 | Ratchet force, on devices with tunable torque (MX Master 4). |
 | `hires_scroll` | boolean or `"free-spin"` | Use high resolution always (`true`), never (`false`), or only in free-spin mode. |
-| `invert_scroll` | boolean | Natural scrolling, done by the device. |
+| `hires_scroll_units` | 1–255, optional | Vertical scroll units per high-resolution main wheel count (120 units per notch). Omit for native scrolling. |
+| `invert_scroll` | boolean | Invert vertical scrolling on the main wheel, including custom speed and precision mode. |
 | `thumbwheel_invert` | boolean | Swap the thumb wheel's direction. |
 | `haptics`, `haptics_level` | boolean, 0–100 | Haptic feedback and its intensity. |
 | `report_rate_us` | integer | Report interval in microseconds (gaming mice), e.g. `1000` for 1 kHz. |
@@ -65,6 +66,19 @@ mode-shift = { type = "builtin", id = "wheel-mode-toggle" }
 The daemon handles the button behind the wheel and sends the SmartShift off
 setting with each manual switch. Omit `wheel_mode` to keep the current mode on connection.
 Adjust `smartshift_torque` only if you want a lighter or firmer click.
+
+In **Point & scroll**, select **Free spin only** for smooth scrolling and enable
+**Custom scrolling speed** to adjust the distance per count. Turn custom speed
+off to return to native reporting. Under **Buttons → Thumb wheel → Custom scrolling**
+you can choose the axis and speed. Touch-sensitive wheels also offer momentum after release.
+
+For finer vertical scrolling in free spin, add `hires_scroll_units = 5` to
+the settings above. The MX Master 4 normally sends 15 counts per notch,
+so this changes the distance from 120 to 75 units per notch. The app shows
+this as 62.5% of native distance (8 units per count is 100%). It requires
+the daemon and uinput. Ratchet clicks, panel shortcuts and the thumbwheel
+keep their own speeds. To restore native scrolling while running, use
+`mouse-masterctl set hires_scroll_units=null`.
 
 ### Bindings
 
@@ -92,6 +106,19 @@ haptic-panel = { type = "mouse", button = "button-11" }
 Buttons 10, 11 and 12 correspond to Linux `BTN_FORWARD`, `BTN_BACK` and
 `BTN_TASK` in GTK on Wayland. Applications decide how to use them. The
 existing `back` and `forward` bindings still send buttons 8 and 9.
+
+To switch the main wheel between ordinary scrolling and pinch zoom, bind
+**Toggle main wheel zoom** to the gesture button. Each press switches immediately.
+Hold the panel to slow scrolling or zoom to quarter speed. Releasing it
+restores full speed without interrupting the current pinch. The toggle starts off on connection
+and resets when its button is reassigned. The thumb wheel and pointer DPI
+keep their own settings.
+
+```toml
+[devices."b042-EXAMPLE".bindings.buttons]
+gesture = { type = "builtin", id = "wheel-zoom-toggle" }
+haptic-panel = { type = "wheel-modifier", mode = "precision" }
+```
 
 The thumb wheel has its own entries:
 
@@ -156,6 +183,7 @@ bindings.thumbwheel = { type = "actions", left = { type = "keys", keys = ["KEY_L
 | `builtin` | `id` | A built-in action, see below. |
 | `keys` | `keys` | A key combination, held while the button is held. Names are Linux key codes such as `KEY_LEFTCTRL`, `KEY_F5` or `KEY_VOLUMEUP` (`KEY_` may be omitted). |
 | `mouse` | `button` | `left`, `right`, `middle`, `back`, `forward`, `button-10`, `button-11` or `button-12`, held while the button is held. |
+| `wheel-modifier` | `mode` | Hold for quarter-speed main wheel scrolling or zoom (`precision`). Requires HID++ high-resolution wheel support. |
 | `command` | `command` | A shell command, started in your session. |
 | `open` | `target` | A URL, a file or folder (`~` is expanded), or an application's desktop file id. |
 | `set-dpi` | `dpi` | Sets the pointer resolution and remembers it. |
@@ -276,6 +304,7 @@ everywhere (`mouse-masterctl actions` lists what works on yours).
 | `dpi-up` | Pointer speed up | Device |
 | `dpi-down` | Pointer speed down | Device |
 | `wheel-mode-toggle` | Toggle ratchet / free spin | Device |
+| `wheel-zoom-toggle` | Toggle main wheel zoom | Device |
 | `smartshift-toggle` | Toggle SmartShift | Device |
 | `invert-scroll-toggle` | Toggle scroll direction | Device |
 | `show-battery` | Show battery level | Device |
