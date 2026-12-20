@@ -21,6 +21,7 @@ class SystemIntegration : public QObject
     Q_PROPERTY(bool serviceInstalled READ serviceInstalled NOTIFY changed)
     Q_PROPERTY(bool serviceEnabled READ serviceEnabled NOTIFY changed)
     Q_PROPERTY(bool rulesInstalled READ rulesInstalled NOTIFY changed)
+    Q_PROPERTY(QString wheelPluginStatus READ wheelPluginStatus NOTIFY wheelPluginChanged)
     Q_PROPERTY(bool uinputAccessible READ uinputAccessible NOTIFY changed)
     Q_PROPERTY(int deniedDevices READ deniedDevices NOTIFY changed)
     Q_PROPERTY(QString hostName READ hostName CONSTANT)
@@ -35,6 +36,8 @@ public:
     bool serviceInstalled() const { return m_serviceInstalled; }
     bool serviceEnabled() const { return m_serviceEnabled; }
     bool rulesInstalled() const { return m_rulesInstalled; }
+    QString wheelPluginStatus() const { return m_pluginStatus; }
+    Q_INVOKABLE QString setWheelPluginInstalled(bool enabled);
     bool uinputAccessible() const { return m_uinputAccessible; }
     int deniedDevices() const { return m_deniedDevices; }
     QString hostName() const;
@@ -59,11 +62,15 @@ public:
     Q_INVOKABLE void restartApp();
 
 Q_SIGNALS:
+    void wheelPluginChanged();
     void changed();
     void busyChanged();
     void updatedChanged();
 
 private:
+    void refreshWheelPlugin();
+    QFileSystemWatcher *m_pluginWatcher = nullptr;
+    QString m_pluginStatus;
     void runSystemctl(const QStringList &args, std::function<void(bool)> done = {});
     void setBusy(bool busy);
     void watchExecutable();

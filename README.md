@@ -253,6 +253,11 @@ Master warns you while one of them is running and applies your settings again on
   turning the mouse off and on also restores its native behaviour.
 - **Scrolling suddenly too fast or slow after toggling smooth scrolling** — older kernels do
   not notice the change. Toggle it back or reconnect the mouse.
+- **MX Master 4 pauses or jumps during fast reversals** — on both Bluetooth and Bolt,
+  we observed gaps followed by large steps in the main wheel's raw reports. The cause
+  is still uncertain. Mouse Master preserves the reported movement. The optional
+  [libinput plugin](docs/configuration.md#mx-master-4-wheel-plugin) addresses a separate
+  issue with small movements on the physical mouse. It cannot recover missing timing.
 - **A "Mouse Master virtual touchpad" in your input settings** — that is how smooth zoom
   works: it pinches like two fingers on a touchpad. Leave it enabled; on KDE Plasma Mouse
   Master turns it back on if the touchpad toggle switched it off. Apps that ignore touchpad

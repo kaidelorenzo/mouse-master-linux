@@ -4,6 +4,7 @@ project(mouse-master VERSION 0.1.0 LANGUAGES CXX
         HOMEPAGE_URL "https://github.com/burakgon/mouse-master-linux")
 
 include(GNUInstallDirs)
+include(CTest)
 
 option(BUILD_SERVICE "Build the Rust service (mouse-masterd) and CLI (mouse-masterctl) with cargo" ON)
 set(UDEV_RULES_DIR "${CMAKE_INSTALL_PREFIX}/lib/udev/rules.d" CACHE PATH "Directory for udev rules")
@@ -36,6 +37,8 @@ configure_file(data/dbus/io.github.burakgon.MouseMaster.Daemon.service.in
 
 install(FILES data/udev/70-mouse-master.rules DESTINATION ${UDEV_RULES_DIR})
 install(FILES data/udev/70-mouse-master.rules DESTINATION ${CMAKE_INSTALL_DATADIR}/mouse-master)
+# Ship the workaround outside libinput's search path so users can opt in.
+install(FILES data/libinput/90-mx-master-4-wheel.lua DESTINATION ${CMAKE_INSTALL_DATADIR}/mouse-master/libinput)
 install(FILES ${CMAKE_BINARY_DIR}/mouse-master.service DESTINATION ${SYSTEMD_USER_UNIT_DIR})
 install(FILES ${CMAKE_BINARY_DIR}/io.github.burakgon.MouseMaster.Daemon.service DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services)
 install(FILES data/desktop/io.github.burakgon.MouseMaster.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

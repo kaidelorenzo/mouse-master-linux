@@ -90,6 +90,10 @@ corrects it.
 and tracks fractional precision steps for the duration of a hold. The actor
 schedules thumbwheel momentum ticks only while a coast is active.
 
+The Qt app manages the optional per-user libinput plugin separately from device
+settings. The compositor loads it at session startup. The daemon never installs
+plugins or changes desktop settings to implement wheel modifiers.
+
 ### Focus tracking
 
 `window` produces the focused application:

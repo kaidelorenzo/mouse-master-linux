@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "system.h"
+#include "wheelplugin.h"
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -37,6 +38,10 @@ SystemIntegration::SystemIntegration(QObject *parent)
 {
     refresh();
     watchExecutable();
+    m_pluginWatcher = new QFileSystemWatcher(this);
+    connect(m_pluginWatcher, &QFileSystemWatcher::fileChanged, this, &SystemIntegration::refreshWheelPlugin);
+    connect(m_pluginWatcher, &QFileSystemWatcher::directoryChanged, this, &SystemIntegration::refreshWheelPlugin);
+    refreshWheelPlugin();
 }
 
 void SystemIntegration::watchExecutable()
@@ -94,6 +99,39 @@ void SystemIntegration::setBusy(bool busy)
         m_busy = busy;
         Q_EMIT busyChanged();
     }
+}
+
+void SystemIntegration::refreshWheelPlugin()
+{
+    const auto path = WheelPlugin::path();
+    // Watch the closest existing parent as well, to catch creation and atomic replacements.
+    auto parent = QFileInfo(path).dir();
+    while (!parent.exists() && !parent.isRoot()) {
+        parent = QFileInfo(parent.absolutePath()).dir();
+    }
+    const auto watched = m_pluginWatcher->directories();
+    if (!watched.contains(parent.absolutePath())) {
+        if (!watched.isEmpty()) {
+            m_pluginWatcher->removePaths(watched);
+        }
+        m_pluginWatcher->addPath(parent.absolutePath());
+    }
+    switch (WheelPlugin::state()) {
+    case WheelPlugin::State::Installed: m_pluginStatus = QStringLiteral("installed"); break;
+    case WheelPlugin::State::Absent: m_pluginStatus = QStringLiteral("absent"); break;
+    case WheelPlugin::State::Conflict: m_pluginStatus = QStringLiteral("conflict"); break;
+    }
+    if (!m_pluginWatcher->files().contains(path) && QFileInfo(path).isFile() && !QFileInfo(path).isSymLink()) {
+        m_pluginWatcher->addPath(path);
+    }
+    Q_EMIT wheelPluginChanged();
+}
+
+QString SystemIntegration::setWheelPluginInstalled(bool enabled)
+{
+    const auto error = WheelPlugin::setInstalled(enabled);
+    refreshWheelPlugin();
+    return error;
 }
 
 void SystemIntegration::refresh()

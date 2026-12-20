@@ -20,6 +20,24 @@ app_profiles = true         # switch bindings with the focused application
 To keep low-battery warnings and silence mouse setting changes, leave
 `notifications = true` and set `osd = false`.
 
+### MX Master 4 wheel plugin
+
+In **Settings → MX Master 4 wheel plugin**, enable the optional workaround if
+libinput filters small wheel movements. Sign out and back in after enabling or
+disabling it. The switch shows the file's installation state.
+
+The package ships `share/mouse-master/libinput/90-mx-master-4-wheel.lua` under
+the install prefix. The app installs a copy for your user in
+`$XDG_CONFIG_HOME/libinput/plugins` (normally `~/.config/libinput/plugins`).
+It leaves modified files and symlinks alone. Disable the plugin before
+uninstalling Mouse Master to remove the user copy.
+
+The plugin requires a [compositor that loads user Lua plugins](https://wayland.freedesktop.org/libinput/doc/latest/lua-plugins.html).
+It disables wheel debouncing only for the physical device with ID `046d:b042`.
+It leaves button debouncing, the shared Bolt receiver (`046d:c548`) and Mouse
+Master's virtual pointer unchanged. Custom scroll speed routes high-resolution
+movement through that virtual pointer.
+
 ## Devices
 
 Each device has a section keyed by its id (`<product id>-<unit id>`, shown by
