@@ -70,6 +70,25 @@ ScrollPage {
                 }
             }
             SettingRow {
+                iconName: "scroll-text"
+                title: "MX Master 4 wheel plugin"
+                description: System.wheelPluginStatus === "conflict"
+                    ? "A custom 90-mx-master-4-wheel.lua file exists. Manage it manually."
+                    : "Disable libinput wheel debouncing for the physical Bluetooth mouse. Requires a desktop that loads user plugins."
+                Toggle {
+                    enabled: System.wheelPluginStatus !== "conflict"
+                    checked: System.wheelPluginStatus === "installed"
+                    onToggled: {
+                        const error = System.setWheelPluginInstalled(checked)
+                        if (error) {
+                            Notify.show(error, true)
+                        } else {
+                            Notify.show("Sign out and back in to apply the wheel plugin change.", false)
+                        }
+                    }
+                }
+            }
+            SettingRow {
                 iconName: "battery-warning"
                 title: "Low battery notification"
                 description: "Warn when a device drops below " + (page.general.low_battery_percent || 15) + "%."

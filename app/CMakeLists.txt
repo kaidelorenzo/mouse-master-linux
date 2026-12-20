@@ -5,6 +5,7 @@ qt_add_executable(mouse-master
     src/main.cpp
     src/daemonclient.cpp src/daemonclient.h
     src/system.cpp src/system.h
+    src/wheelplugin.cpp src/wheelplugin.h
     src/apps.cpp src/apps.h
     src/iconprovider.cpp src/iconprovider.h
 )
@@ -36,13 +37,25 @@ qt_add_resources(mouse-master "assets"
         ${DEVICE_ART}
         icons/app/io.github.burakgon.MouseMaster.svg
 )
-qt_add_resources(mouse-master "rules"
+qt_add_resources(mouse-master "integration"
     PREFIX "/"
     BASE ${CMAKE_SOURCE_DIR}
     FILES ${CMAKE_SOURCE_DIR}/data/udev/70-mouse-master.rules
+          ${CMAKE_SOURCE_DIR}/data/libinput/90-mx-master-4-wheel.lua
 )
 
 target_link_libraries(mouse-master PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Svg)
 
 install(TARGETS mouse-master RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+if(BUILD_TESTING)
+    add_executable(wheel-plugin-test tests/wheelplugin.cpp src/wheelplugin.cpp)
+    target_include_directories(wheel-plugin-test PRIVATE src)
+    target_link_libraries(wheel-plugin-test PRIVATE Qt6::Core)
+    qt_add_resources(wheel-plugin-test "plugin"
+        PREFIX "/"
+        BASE ${CMAKE_SOURCE_DIR}
+        FILES ${CMAKE_SOURCE_DIR}/data/libinput/90-mx-master-4-wheel.lua)
+    add_test(NAME wheel-plugin COMMAND wheel-plugin-test)
+endif()

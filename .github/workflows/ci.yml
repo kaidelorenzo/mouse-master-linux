@@ -38,8 +38,12 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build -j"$(nproc)"
+          ctest --test-dir build --output-on-failure
       - name: Install into a staging directory
-        run: DESTDIR="$PWD/stage" cmake --install build && find stage -type f | sort
+        run: |
+          DESTDIR="$PWD/stage" cmake --install build
+          cmp data/libinput/90-mx-master-4-wheel.lua stage/usr/share/mouse-master/libinput/90-mx-master-4-wheel.lua
+          find stage -type f | sort
       - name: Lint QML
         run: |
           /usr/lib/qt6/bin/qmllint -I build/app --bare app/qml/*.qml app/qml/*/*.qml || true

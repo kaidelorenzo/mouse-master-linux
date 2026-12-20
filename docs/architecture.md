@@ -84,6 +84,10 @@ corrects it.
 
 `gestures` and `thumbwheel` are pure state machines with their own unit tests.
 
+The Qt app manages the optional per-user libinput plugin separately from device
+settings. The compositor loads it at session startup. The daemon never installs
+plugins.
+
 ### Focus tracking
 
 `window` produces the focused application:
