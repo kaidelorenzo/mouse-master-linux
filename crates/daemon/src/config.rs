@@ -78,6 +78,15 @@ pub enum WheelModeSetting {
     FreeSpin,
 }
 
+/// Keep boolean settings compatible with existing configs and D-Bus clients.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum HiresScroll {
+    FreeSpin,
+    #[serde(untagged)]
+    Fixed(bool),
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct DeviceSettings {
@@ -92,7 +101,7 @@ pub struct DeviceSettings {
     pub smartshift_threshold: Option<u8>,
     /// Ratchet force in percent (devices with tunable torque).
     pub smartshift_torque: Option<u8>,
-    pub hires_scroll: Option<bool>,
+    pub hires_scroll: Option<HiresScroll>,
     pub invert_scroll: Option<bool>,
     pub thumbwheel_invert: Option<bool>,
     pub haptics: Option<bool>,

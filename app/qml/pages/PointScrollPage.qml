@@ -184,10 +184,15 @@ ScrollPage {
                 visible: !!page.caps.wheel
                 iconName: "scroll-text"
                 title: "Smooth scrolling"
-                description: "High resolution wheel reports for fluid scrolling."
-                Toggle {
-                    checked: !!page.st.hires_scroll
-                    onToggled: page.set({ hires_scroll: checked })
+                description: page.device?.model_id === "b042"
+                    ? "Fast direction changes can briefly pause and then jump on the MX Master 4, even at high resolution."
+                    : "High resolution wheel reports for fluid scrolling."
+                Segmented {
+                    options: page.caps.wheel && page.caps.wheel.ratchet_switch
+                        ? [{ value: false, label: "Off" }, { value: "free-spin", label: "Free spin only" }, { value: true, label: "Always" }]
+                        : [{ value: false, label: "Off" }, { value: true, label: "On" }]
+                    value: page.settings.hires_scroll ?? !!page.st.hires_scroll
+                    onActivated: function (v) { page.set({ hires_scroll: v }) }
                 }
             }
             SettingRow {
