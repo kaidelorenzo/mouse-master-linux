@@ -95,6 +95,7 @@ pub enum DeviceOp {
     DpiUp,
     DpiDown,
     WheelModeToggle,
+    WheelZoomToggle,
     SmartShiftToggle,
     InvertScrollToggle,
     ShowBattery,
@@ -257,6 +258,7 @@ pub static BUILTINS: &[Builtin] = &[
     b!("dpi-up", "Pointer speed up", Device, "gauge", Device(DeviceOp::DpiUp)),
     b!("dpi-down", "Pointer speed down", Device, "gauge", Device(DeviceOp::DpiDown)),
     b!("wheel-mode-toggle", "Toggle ratchet / free spin", Device, "disc-3", Device(DeviceOp::WheelModeToggle)),
+    b!("wheel-zoom-toggle", "Toggle main wheel zoom", Device, "zoom-in", Device(DeviceOp::WheelZoomToggle)),
     b!("smartshift-toggle", "Toggle SmartShift", Device, "disc-3", Device(DeviceOp::SmartShiftToggle)),
     b!(
         "invert-scroll-toggle",

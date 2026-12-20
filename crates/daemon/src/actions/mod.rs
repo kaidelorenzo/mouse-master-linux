@@ -22,6 +22,8 @@ pub enum Action {
     Keys { keys: Vec<String> },
     /// A mouse button, held while the control is held.
     Mouse { button: MouseButton },
+    /// Slow main wheel scrolling and zoom while this control is held.
+    WheelModifier { mode: WheelModifier },
     /// A shell command.
     Command { command: String },
     /// A URL, a file or folder, or an application (desktop file id).
@@ -58,6 +60,15 @@ pub enum MouseButton {
     Middle,
     Back,
     Forward,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum WheelModifier {
+    Precision,
+    // Older preview profiles may still contain these hold bindings.
+    #[serde(rename = "horizontal", alias = "zoom")]
+    Retired,
 }
 
 impl MouseButton {

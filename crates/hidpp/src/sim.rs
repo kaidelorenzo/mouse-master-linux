@@ -159,6 +159,7 @@ struct DeviceState {
     auto_disengage: u8,
     torque: u8,
     hires_mode: u8,
+    reject_next_wheel_mode: bool,
     ratchet: bool,
     thumb_diverted: bool,
     thumb_inverted: bool,
@@ -179,6 +180,7 @@ impl DeviceState {
             auto_disengage: 10,
             torque: 50,
             hires_mode: 0x02,
+            reject_next_wheel_mode: false,
             ratchet: true,
             thumb_diverted: false,
             thumb_inverted: false,
@@ -376,7 +378,9 @@ impl DeviceState {
             (id::HIRES_WHEEL, 0) => vec![15, 0x1C, 0x18, 0x18],
             (id::HIRES_WHEEL, 1) => vec![self.hires_mode],
             (id::HIRES_WHEEL, 2) => {
-                self.hires_mode = p(0) & 0x07;
+                if !std::mem::take(&mut self.reject_next_wheel_mode) {
+                    self.hires_mode = p(0) & 0x07;
+                }
                 vec![self.hires_mode]
             }
             (id::HIRES_WHEEL, 3) => vec![self.ratchet as u8],
@@ -436,6 +440,15 @@ pub enum SimCommand {
         slot: u8,
         dx: i16,
         dy: i16,
+    },
+    /// Reply to the next setWheelMode with the old mode.
+    RejectNextWheelMode {
+        slot: u8,
+    },
+    /// Main wheel delta in the current reporting resolution.
+    Wheel {
+        slot: u8,
+        delta: i16,
     },
     /// Thumb wheel rotation; reported only while the wheel is diverted.
     Thumbwheel {
@@ -797,6 +810,8 @@ impl Sim {
         let slot = match &cmd {
             SimCommand::Buttons { slot, .. }
             | SimCommand::Motion { slot, .. }
+            | SimCommand::RejectNextWheelMode { slot }
+            | SimCommand::Wheel { slot, .. }
             | SimCommand::Thumbwheel { slot, .. }
             | SimCommand::Ratchet { slot, .. }
             | SimCommand::Battery { slot, .. }
@@ -854,6 +869,14 @@ impl Sim {
                     let mut params = dx.to_be_bytes().to_vec();
                     params.extend_from_slice(&dy.to_be_bytes());
                     out.extend(Self::event(index, dev, id::REPROG_CONTROLS_V4, 1, &params));
+                }
+            }
+            SimCommand::RejectNextWheelMode { .. } => dev.reject_next_wheel_mode = true,
+            SimCommand::Wheel { delta, .. } => {
+                if dev.hires_mode & 1 != 0 {
+                    let [hi, lo] = delta.to_be_bytes();
+                    let flags = if dev.hires_mode & 2 != 0 { 0x10 } else { 0 };
+                    out.extend(Self::event(index, dev, id::HIRES_WHEEL, 0, &[flags, hi, lo]));
                 }
             }
             SimCommand::Thumbwheel { rotation, status, flags, .. } => {

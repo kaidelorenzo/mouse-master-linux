@@ -12,6 +12,7 @@ mod notify;
 mod session;
 mod thumbwheel;
 mod touchpad;
+mod wheel;
 mod window;
 
 #[cfg(test)]
