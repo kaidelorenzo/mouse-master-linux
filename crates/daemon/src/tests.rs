@@ -534,6 +534,48 @@ async fn mode_button_reasserts_smartshift_off_when_returning_to_ratchet() {
 }
 
 #[tokio::test]
+async fn manual_wheel_resolution_tracks_native_and_bound_toggles() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    let set = |settings| json!({ "command": "set-settings", "settings": settings });
+    h.command(
+        &dev.id,
+        set(json!({
+            "smartshift": false, "hires_scroll": "free-spin", "invert_scroll": true
+        })),
+    )
+    .await;
+    // Starts ratcheted. Inversion stays set across changes, diversion stays off.
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 0x04);
+    for engaged in [false, true] {
+        sim.send(SimCommand::Ratchet { slot: DIRECT, engaged });
+        h.eventually(|| {
+            let snap = h.shared.registry.snapshot(&dev.id)?;
+            (snap.state.hires_scroll == Some(!engaged)).then_some(())
+        })
+        .await
+        .unwrap();
+        let state = sim.snapshot(DIRECT).await.unwrap();
+        assert_eq!(state.hires_mode, if engaged { 0x04 } else { 0x06 });
+        assert_eq!(state.auto_disengage, 255);
+    }
+
+    h.command(&dev.id, json!({"command":"run-action","action":{"type":"builtin","id":"wheel-mode-toggle"}})).await;
+    let state = sim.snapshot(DIRECT).await.unwrap();
+    assert_eq!((state.wheel_mode, state.hires_mode, state.auto_disengage), (1, 0x06, 255));
+    h.command(&dev.id, set(json!({"wheel_mode":"ratchet"}))).await;
+    assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, 0x04);
+
+    for fixed in [false, true] {
+        h.command(&dev.id, set(json!({"hires_scroll": fixed}))).await;
+        sim.send(SimCommand::Ratchet { slot: DIRECT, engaged: fixed });
+        h.settle().await;
+        assert_eq!(sim.snapshot(DIRECT).await.unwrap().hires_mode, if fixed { 0x06 } else { 0x04 });
+    }
+}
+
+#[tokio::test]
 async fn dpi_cycle_from_a_button() {
     let h = Harness::new();
     let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_3s()));

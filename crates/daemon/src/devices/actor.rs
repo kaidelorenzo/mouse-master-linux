@@ -19,7 +19,9 @@ use super::{Command, DaemonEvent, DeviceMsg, Mailbox, Reply, Shared};
 use crate::actions::catalog::DeviceOp;
 use crate::actions::exec::DeviceRequest;
 use crate::actions::{Action, GestureMode, MouseButton};
-use crate::config::{AppProfile, Bindings, DeviceConfig, DeviceSettings, ThumbwheelBinding, WheelModeSetting};
+use crate::config::{
+    AppProfile, Bindings, DeviceConfig, DeviceSettings, HiresScroll, ThumbwheelBinding, WheelModeSetting,
+};
 use crate::gestures::{GestureEvent, GestureTracker};
 use crate::thumbwheel::{ThumbOutput, ThumbwheelTracker};
 use crate::window::ActiveApp;
@@ -650,14 +652,23 @@ impl Actor {
                 Err(e) => errors.push(format!("SmartShift: {e}")),
             }
         }
-        if (wants("hires_scroll") || wants("invert_scroll"))
+        let follows_mode = s.hires_scroll == Some(HiresScroll::FreeSpin);
+        if (wants("hires_scroll") || wants("invert_scroll") || (follows_mode && wants("wheel_mode")))
             && caps.wheel.is_some()
             && (s.hires_scroll.is_some() || s.invert_scroll.is_some())
         {
             let current = self.snap.as_ref().map(|s| s.state.clone()).unwrap_or_default();
+            let hires = match s.hires_scroll {
+                Some(HiresScroll::FreeSpin) => match current.wheel_mode {
+                    Some(mode) => mode == smartshift::WheelMode::FreeSpin,
+                    None => !current.ratchet_engaged.unwrap_or(false),
+                },
+                Some(HiresScroll::Fixed(enabled)) => enabled,
+                None => current.hires_scroll.unwrap_or(true),
+            };
             let mode = hires_wheel::WheelMode {
                 diverted: false,
-                hires: s.hires_scroll.or(current.hires_scroll).unwrap_or(true),
+                hires,
                 inverted: s.invert_scroll.or(current.invert_scroll).unwrap_or(false),
             };
             match hires_wheel::set_mode(&dev, mode).await {
@@ -945,19 +956,18 @@ impl Actor {
                     self.on_thumbwheel(ev).await;
                 }
             }
-            fid::HIRES_WHEEL => {
-                if let Some(hires_wheel::Event::Ratchet(engaged)) = hires_wheel::decode_event(function, &params) {
-                    self.state_mut(|st| {
-                        st.ratchet_engaged = Some(engaged);
-                        st.wheel_mode = Some(if engaged {
-                            smartshift::WheelMode::Ratchet
-                        } else {
-                            smartshift::WheelMode::FreeSpin
-                        });
-                    });
+            fid::HIRES_WHEEL => match hires_wheel::decode_event(function, &params) {
+                Some(hires_wheel::Event::Ratchet(engaged)) => {
+                    self.on_wheel_mode(if engaged {
+                        smartshift::WheelMode::Ratchet
+                    } else {
+                        smartshift::WheelMode::FreeSpin
+                    })
+                    .await;
                     self.publish();
                 }
-            }
+                Some(hires_wheel::Event::Movement { .. }) | None => {}
+            },
             fid::UNIFIED_BATTERY | fid::BATTERY_STATUS | fid::BATTERY_VOLTAGE if function == 0 => {
                 if let Some(b) = battery::decode_event(feature, &params) {
                     if let Some(s) = self.snap.as_mut() {
@@ -983,6 +993,20 @@ impl Actor {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Native mode button reports and explicitly bound toggles share the same policy.
+    async fn on_wheel_mode(&mut self, mode: smartshift::WheelMode) {
+        self.state_mut(|st| {
+            st.wheel_mode = Some(mode);
+            st.ratchet_engaged = Some(mode == smartshift::WheelMode::Ratchet);
+        });
+        let settings = self.settings();
+        if settings.hires_scroll == Some(HiresScroll::FreeSpin)
+            && self.snap.as_ref().and_then(|s| s.state.hires_scroll) != Some(mode == smartshift::WheelMode::FreeSpin)
+        {
+            self.apply_settings(&settings, Some(&["hires_scroll".into()])).await;
         }
     }
 
@@ -1276,10 +1300,7 @@ impl Actor {
                 if let Some(threshold) = disengage {
                     self.state_mut(|st| st.smartshift_threshold = Some(threshold));
                 }
-                self.state_mut(|st| {
-                    st.wheel_mode = Some(next);
-                    st.ratchet_engaged = Some(next == smartshift::WheelMode::Ratchet);
-                });
+                self.on_wheel_mode(next).await;
                 self.publish();
                 let label = if next == smartshift::WheelMode::FreeSpin { "Free spin" } else { "Ratchet" };
                 self.osd("input-mouse", label).await;

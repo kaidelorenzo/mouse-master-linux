@@ -41,12 +41,30 @@ name = "MX Master 3S"       # informational
 | `smartshift` | boolean | Automatic switch to free spin when scrolling fast. |
 | `smartshift_threshold` | 1–50 | Speed at which SmartShift switches; lower switches more easily. |
 | `smartshift_torque` | 1–100 | Ratchet force, on devices with tunable torque (MX Master 4). |
-| `hires_scroll` | boolean | High resolution ("smooth") wheel reports. |
+| `hires_scroll` | boolean or `"free-spin"` | Use high resolution always (`true`), never (`false`), or only in free-spin mode. |
 | `invert_scroll` | boolean | Natural scrolling, done by the device. |
 | `thumbwheel_invert` | boolean | Swap the thumb wheel's direction. |
 | `haptics`, `haptics_level` | boolean, 0–100 | Haptic feedback and its intensity. |
 | `report_rate_us` | integer | Report interval in microseconds (gaming mice), e.g. `1000` for 1 kHz. |
 | `host_mode` | boolean | Gaming mice: use Mouse Master's settings instead of onboard profiles. |
+
+To use one step per ratchet click and smooth scrolling in free spin, put these
+settings in your device's existing settings table. This requires a wheel that
+reports ratchet changes and a running daemon.
+
+```toml
+[devices."b042-EXAMPLE".settings]
+wheel_mode = "ratchet"
+smartshift = false
+hires_scroll = "free-spin"
+
+[devices."b042-EXAMPLE".bindings.buttons]
+mode-shift = { type = "builtin", id = "wheel-mode-toggle" }
+```
+
+The daemon handles the button behind the wheel and sends the SmartShift off
+setting with each manual switch. Omit `wheel_mode` to keep the current mode on connection.
+Adjust `smartshift_torque` only if you want a lighter or firmer click.
 
 ### Bindings
 
