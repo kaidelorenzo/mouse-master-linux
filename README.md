@@ -92,6 +92,11 @@ cd mouse-master-linux/packaging/arch && makepkg -si
 systemctl --user enable --now mouse-master.service
 ```
 
+### Fedora
+
+See the [Fedora packaging guide](packaging/fedora/README.md) to build an RPM locally
+or in COPR and install it on Fedora Workstation or Silverblue.
+
 ### From source (any distribution)
 
 You need Rust (1.85+), CMake, a C++ compiler and Qt 6.5 or newer:
