@@ -412,6 +412,33 @@ async fn settings_are_applied_and_restored_after_power_cycle() {
 }
 
 #[tokio::test]
+async fn mode_button_reasserts_smartshift_off_when_returning_to_ratchet() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    h.command(
+        &dev.id,
+        json!({
+            "command": "set-binding", "control": "mode-shift",
+            "action": { "type": "builtin", "id": "wheel-mode-toggle" }
+        }),
+    )
+    .await;
+    for (mode, threshold) in [(1, 10), (2, 255)] {
+        if mode == 2 {
+            // Simulate a saved preference that differs from the hardware threshold.
+            h.shared.config.update_device(&dev.id, |c| c.settings.smartshift = Some(false));
+        }
+        sim.press(DIRECT, &[0x00C4]);
+        sim.release_all(DIRECT);
+        h.settle().await;
+        let state = sim.snapshot(DIRECT).await.unwrap();
+        assert_eq!((state.wheel_mode, state.auto_disengage), (mode, threshold));
+        assert_eq!(h.shared.registry.snapshot(&dev.id).unwrap().state.smartshift_threshold, Some(threshold));
+    }
+}
+
+#[tokio::test]
 async fn dpi_cycle_from_a_button() {
     let h = Harness::new();
     let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_3s()));

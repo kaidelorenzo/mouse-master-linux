@@ -38,15 +38,24 @@ pub struct General {
     pub notifications: bool,
     /// Battery percentage below which a low battery notification is shown.
     pub low_battery_percent: u8,
-    /// On screen display when DPI or SmartShift change from the device.
+    /// On-screen feedback for setting changes made from the mouse.
     pub osd: bool,
+    // Older preview profiles used a separate wheel notification switch.
+    #[serde(skip_serializing, rename = "wheel_mode_osd")]
+    _old_wheel_osd: serde::de::IgnoredAny,
     /// Switch bindings automatically based on the focused application.
     pub app_profiles: bool,
 }
 
 impl Default for General {
     fn default() -> Self {
-        General { notifications: true, low_battery_percent: 15, osd: true, app_profiles: true }
+        General {
+            notifications: true,
+            low_battery_percent: 15,
+            osd: true,
+            _old_wheel_osd: serde::de::IgnoredAny,
+            app_profiles: true,
+        }
     }
 }
 
@@ -321,6 +330,14 @@ mod tests {
         let text = toml::to_string_pretty(&cfg).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert_eq!(cfg, back);
+    }
+
+    #[test]
+    fn old_wheel_osd_setting_is_accepted_but_not_saved() {
+        let general: General = toml::from_str("notifications = true\nosd = false\nwheel_mode_osd = true").unwrap();
+        assert!(general.notifications);
+        assert!(!general.osd);
+        assert!(!toml::to_string(&general).unwrap().contains("wheel_mode_osd"));
     }
 
     #[test]

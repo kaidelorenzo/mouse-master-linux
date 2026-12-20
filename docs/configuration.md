@@ -13,9 +13,12 @@ device keeps whatever it had.
 [general]
 notifications = true        # low battery notifications
 low_battery_percent = 15    # warn below this level
-osd = true                  # on screen display when DPI or wheel mode change from the mouse
+osd = true                  # show changes to DPI, wheel mode, SmartShift and scroll direction
 app_profiles = true         # switch bindings with the focused application
 ```
+
+To keep low-battery warnings and silence mouse setting changes, leave
+`notifications = true` and set `osd = false`.
 
 ## Devices
 

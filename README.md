@@ -135,7 +135,7 @@ exec-once = mouse-masterd
 | Buttons, gestures, thumb wheel, keys, scrolling | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Desktop actions (overview, desktops, windows) | ✅ native | ✅ dispatchers | ✅ | ✅ shortcuts | ⚠️ some |
 | Per-application profiles | ✅ | ✅ | ✅ | — | — |
-| On-screen display for DPI and wheel mode | ✅ Plasma OSD | notification | notification | notification | notification |
+| On-screen display for DPI, wheel mode, SmartShift and scroll direction | ✅ Plasma OSD | notification | notification | notification | notification |
 
 Desktop actions use each desktop's own mechanism: KWin's global shortcuts on Plasma, IPC
 dispatchers on Hyprland (Overview uses the `hyprexpo` plugin when present), `swaymsg` on Sway.
