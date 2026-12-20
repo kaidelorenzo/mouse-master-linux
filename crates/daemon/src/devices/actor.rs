@@ -641,6 +641,7 @@ impl Actor {
                     if let Ok(now) = smartshift::read(&dev).await {
                         self.state_mut(|st| {
                             st.wheel_mode = Some(now.mode);
+                            st.ratchet_engaged = Some(now.mode == smartshift::WheelMode::Ratchet);
                             st.smartshift_threshold = Some(now.auto_disengage);
                             st.smartshift_torque = now.torque;
                         });
@@ -1267,12 +1268,21 @@ impl Actor {
                     smartshift::WheelMode::Ratchet => smartshift::WheelMode::FreeSpin,
                     smartshift::WheelMode::FreeSpin => smartshift::WheelMode::Ratchet,
                 };
-                if smartshift::write(&dev, Some(next), None, None).await.is_ok() {
-                    self.state_mut(|st| st.wheel_mode = Some(next));
-                    self.publish();
-                    let label = if next == smartshift::WheelMode::FreeSpin { "Free spin" } else { "Ratchet" };
-                    self.osd("input-mouse", label).await;
+                let disengage = (self.settings().smartshift == Some(false)).then_some(smartshift::ALWAYS_RATCHET);
+                if let Err(e) = smartshift::write(&dev, Some(next), disengage, None).await {
+                    warn!(device = %self.id(), "Cannot switch wheel mode: {e}");
+                    return;
                 }
+                if let Some(threshold) = disengage {
+                    self.state_mut(|st| st.smartshift_threshold = Some(threshold));
+                }
+                self.state_mut(|st| {
+                    st.wheel_mode = Some(next);
+                    st.ratchet_engaged = Some(next == smartshift::WheelMode::Ratchet);
+                });
+                self.publish();
+                let label = if next == smartshift::WheelMode::FreeSpin { "Free spin" } else { "Ratchet" };
+                self.osd("input-mouse", label).await;
             }
             DeviceOp::SmartShiftToggle => {
                 let enabled = self

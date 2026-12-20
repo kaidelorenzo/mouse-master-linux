@@ -63,7 +63,7 @@ ScrollPage {
             SettingRow {
                 iconName: "monitor"
                 title: "On-screen display"
-                description: "Show pointer speed and wheel mode changes made from the mouse."
+                description: "Show changes to pointer speed, wheel mode, SmartShift and scroll direction made from the mouse."
                 Toggle {
                     checked: page.general.osd !== false
                     onToggled: Daemon.setGeneral({ osd: checked })
