@@ -59,6 +59,19 @@ forward = { type = "keys", keys = ["KEY_LEFTCTRL", "KEY_V"] }
 middle = { type = "gestures", mode = "pan" }
 ```
 
+The gesture button and haptic panel can each send an ordinary mouse button.
+For example, to let an application bind them independently:
+
+```toml
+[devices."b042-EXAMPLE".bindings.buttons]
+gesture = { type = "mouse", button = "button-10" }
+haptic-panel = { type = "mouse", button = "button-11" }
+```
+
+Buttons 10, 11 and 12 correspond to Linux `BTN_FORWARD`, `BTN_BACK` and
+`BTN_TASK` in GTK on Wayland. Applications decide how to use them. The
+existing `back` and `forward` bindings still send buttons 8 and 9.
+
 The thumb wheel has its own entries:
 
 ```toml
@@ -95,7 +108,7 @@ bindings.thumbwheel = { type = "actions", left = { type = "keys", keys = ["KEY_L
 | `none` | | Does nothing. |
 | `builtin` | `id` | A built-in action, see below. |
 | `keys` | `keys` | A key combination, held while the button is held. Names are Linux key codes such as `KEY_LEFTCTRL`, `KEY_F5` or `KEY_VOLUMEUP` (`KEY_` may be omitted). |
-| `mouse` | `button` | `left`, `right`, `middle`, `back` or `forward`, held while the button is held. |
+| `mouse` | `button` | `left`, `right`, `middle`, `back`, `forward`, `button-10`, `button-11` or `button-12`, held while the button is held. |
 | `command` | `command` | A shell command, started in your session. |
 | `open` | `target` | A URL, a file or folder (`~` is expanded), or an application's desktop file id. |
 | `set-dpi` | `dpi` | Sets the pointer resolution and remembers it. |

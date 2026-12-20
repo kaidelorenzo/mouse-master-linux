@@ -177,7 +177,7 @@ Item {
                 // Mouse button
                 ActionRow {
                     id: row_mouse
-                    visible: root.matches("mouse button click left right middle back forward")
+                    visible: root.matches("mouse button click left right middle back forward button 10 button 11 button 12")
                     iconName: "mouse-pointer-click"
                     label: "Mouse button"
                     detail: root.isType("mouse") ? Actions.mouseLabel(root.action.button) : "Click any mouse button"
@@ -194,7 +194,8 @@ Item {
                     topPadding: 6
                     bottomPadding: 8
                     Repeater {
-                        model: [["left", "Left"], ["right", "Right"], ["middle", "Middle"], ["back", "Back"], ["forward", "Forward"]]
+                        model: [["left", "Left"], ["right", "Right"], ["middle", "Middle"], ["back", "Back"], ["forward", "Forward"],
+                                ["button-10", "Button 10"], ["button-11", "Button 11"], ["button-12", "Button 12"]]
                         delegate: Chip {
                             required property var modelData
                             text: modelData[1]

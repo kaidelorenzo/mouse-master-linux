@@ -58,6 +58,12 @@ pub enum MouseButton {
     Middle,
     Back,
     Forward,
+    #[serde(rename = "button-10", alias = "BTN_FORWARD")]
+    Button10,
+    #[serde(rename = "button-11", alias = "BTN_BACK")]
+    Button11,
+    #[serde(rename = "button-12", alias = "BTN_TASK")]
+    Button12,
 }
 
 impl MouseButton {
@@ -69,6 +75,9 @@ impl MouseButton {
             MouseButton::Middle => KeyCode::BTN_MIDDLE,
             MouseButton::Back => KeyCode::BTN_SIDE,
             MouseButton::Forward => KeyCode::BTN_EXTRA,
+            MouseButton::Button10 => KeyCode::BTN_FORWARD,
+            MouseButton::Button11 => KeyCode::BTN_BACK,
+            MouseButton::Button12 => KeyCode::BTN_TASK,
         }
     }
 }
