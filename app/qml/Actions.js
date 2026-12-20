@@ -103,7 +103,8 @@ function builtin(catalog, id) {
 
 function mouseLabel(button) {
     return ({ "left": "Left click", "right": "Right click", "middle": "Middle click",
-              "back": "Back", "forward": "Forward" })[button] || button
+              "back": "Back", "forward": "Forward",
+              "button-10": "Button 10", "button-11": "Button 11", "button-12": "Button 12" })[button] || button
 }
 
 /// Returns { label, icon, detail } for an action. `control` is the control key

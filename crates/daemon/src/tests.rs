@@ -484,6 +484,29 @@ async fn settings_are_applied_and_restored_after_power_cycle() {
 }
 
 #[tokio::test]
+async fn extra_mouse_buttons_are_held_and_released() {
+    let h = Harness::new();
+    let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_4()));
+    let dev = h.device("MX Master 4").await;
+    for (control, cid, button, code) in [
+        ("gesture", GESTURE, "button-10", K::BTN_FORWARD),
+        ("haptic-panel", 0x01A0, "button-11", K::BTN_BACK),
+        ("gesture", GESTURE, "button-12", K::BTN_TASK),
+    ] {
+        h.command(
+            &dev.id,
+            json!({"command":"set-binding", "control":control,
+            "action":{"type":"mouse", "button":button}}),
+        )
+        .await;
+        sim.press(DIRECT, &[cid]);
+        assert_eq!(h.input().await, [Recorded::Key(code, true)]);
+        sim.release_all(DIRECT);
+        assert_eq!(h.input().await, [Recorded::Key(code, false)]);
+    }
+}
+
+#[tokio::test]
 async fn dpi_cycle_from_a_button() {
     let h = Harness::new();
     let sim = h.sim(Topology::Direct(DeviceSpec::mx_master_3s()));
